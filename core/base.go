@@ -81,6 +81,7 @@ type BaseApp struct {
 	txInfo              *TxAppInfo
 	store               *store.Store[string, any]
 	cron                *cron.Cron
+	callbackDispatcher  *CallbackDispatcher
 	settings            *Settings
 	subscriptionsBroker *subscriptions.Broker
 	logger              *slog.Logger
@@ -217,6 +218,7 @@ func NewBaseApp(config BaseAppConfig) *BaseApp {
 		settings:            newDefaultSettings(),
 		store:               store.New[string, any](nil),
 		cron:                cron.New(),
+		callbackDispatcher:  NewCallbackDispatcher(),
 		subscriptionsBroker: subscriptions.NewBroker(),
 		config:              &config,
 	}
@@ -384,6 +386,16 @@ func (app *BaseApp) Logger() *slog.Logger {
 	}
 
 	return app.logger
+}
+
+// CallbackDispatcher returns the asynchronous per-collection record
+// callback delivery dispatcher.
+func (app *BaseApp) CallbackDispatcher() *CallbackDispatcher {
+	if app.callbackDispatcher == nil {
+		app.callbackDispatcher = NewCallbackDispatcher()
+	}
+
+	return app.callbackDispatcher
 }
 
 // TxInfo returns the transaction associated with the current app instance (if any).
@@ -1469,6 +1481,7 @@ func (app *BaseApp) registerBaseHooks() {
 	app.registerAutobackupHooks()
 	app.registerCollectionHooks()
 	app.registerRecordHooks()
+	app.registerRecordCallbackHooks()
 	app.registerSuperuserHooks()
 	app.registerExternalAuthHooks()
 	app.registerMFAHooks()

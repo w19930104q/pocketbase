@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -72,6 +73,8 @@ func (validator *collectionValidator) run() error {
 	if validator.original.IsNew() {
 		validator.new.updateGeneratedIdIfExists(validator.app)
 	}
+
+	validator.new.CallbackURL = strings.TrimSpace(validator.new.CallbackURL)
 
 	// generate fields from the query (overwriting any explicit user defined fields)
 	if validator.new.IsView() {
@@ -154,6 +157,10 @@ func (validator *collectionValidator) run() error {
 			validation.When(validator.new.IsView(), validation.Nil),
 			validation.By(validator.checkRule),
 			validation.By(validator.ensureNoSystemRuleChange(validator.original.DeleteRule)),
+		),
+		validation.Field(
+			&validator.new.CallbackURL,
+			validation.By(validator.checkCallbackURL),
 		),
 		validation.Field(&validator.new.Indexes, validation.By(validator.checkIndexes)),
 	)
@@ -497,6 +504,23 @@ func (validator *collectionValidator) checkRule(value any) error {
 	_, err := search.FilterData(vStr).BuildExpr(r)
 	if err != nil {
 		return validation.NewError("validation_invalid_rule", "Invalid rule. Raw error: "+err.Error())
+	}
+
+	return nil
+}
+
+func (validator *collectionValidator) checkCallbackURL(value any) error {
+	callbackURL, _ := value.(string)
+	if callbackURL == "" {
+		return nil
+	}
+
+	parsed, err := url.Parse(callbackURL)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return validation.NewError(
+			"validation_collection_callback_url_invalid",
+			"Callback URL must be a valid http:// or https:// URL.",
+		)
 	}
 
 	return nil

@@ -361,6 +361,10 @@ type baseCollection struct {
 	UpdateRule *string `db:"updateRule" json:"updateRule" form:"updateRule"`
 	DeleteRule *string `db:"deleteRule" json:"deleteRule" form:"deleteRule"`
 
+	// CallbackURL is the optional external HTTP endpoint that receives
+	// asynchronous record create, update and delete notifications.
+	CallbackURL string `db:"callbackUrl" json:"callbackUrl" form:"callbackUrl"`
+
 	// RawOptions represents the raw serialized collection option loaded from the DB.
 	// NB! This field shouldn't be modified manually. It is automatically updated
 	// with the collection type specific option before save.
@@ -376,6 +380,12 @@ type baseCollection struct {
 	// System prevents the collection rename, deletion and rules change.
 	// It is used primarily for internal purposes for collections like "_superusers", "_externalAuths", etc.
 	System bool `db:"system" json:"system" form:"system"`
+
+	// callbackPreviousURL holds the persisted CallbackURL captured before
+	// the current collection update so the callback queue can be purged
+	// when the callback is disabled. It is intentionally not persisted
+	// or exposed.
+	callbackPreviousURL string `db:"-" json:"-" form:"-"`
 }
 
 // Collection defines the table, fields and various options related to a set of records.
@@ -539,7 +549,48 @@ func (m *Collection) UnmarshalJSON(b []byte) error {
 	}
 
 	type alias Collection
-	return json.Unmarshal(b, (*alias)(m))
+	if err := json.Unmarshal(b, (*alias)(m)); err != nil {
+		return err
+	}
+
+	m.applyCallbackURLAliases(b)
+	return nil
+}
+
+// applyCallbackURLAliases accepts the canonical callbackUrl key as well as
+// common snake_case/webhook/notify aliases from API clients. The persisted
+// and serialized field remains callbackUrl.
+func (m *Collection) applyCallbackURLAliases(b []byte) {
+	var raw map[string]any
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return
+	}
+
+	lookup := func(names ...string) (string, bool) {
+		for _, name := range names {
+			if value, ok := raw[name]; ok {
+				if text, ok := value.(string); ok {
+					return strings.TrimSpace(text), true
+				}
+				return "", true
+			}
+		}
+		return "", false
+	}
+
+	if value, ok := lookup("callbackUrl", "callback_url", "callbackURL", "callbackurl"); ok {
+		m.CallbackURL = value
+		return
+	}
+
+	if value, ok := lookup("webhookUrl", "webhook_url", "webhookURL", "webhookurl"); ok {
+		m.CallbackURL = value
+		return
+	}
+
+	if value, ok := lookup("notifyUrl", "notify_url", "notifyURL", "notifyurl"); ok {
+		m.CallbackURL = value
+	}
 }
 
 // MarshalJSON implements the [json.Marshaler] interface.
@@ -598,20 +649,21 @@ func (m Collection) String() string {
 // DBExport prepares and exports the current collection data for db persistence.
 func (m *Collection) DBExport(app App) (map[string]any, error) {
 	result := map[string]any{
-		"id":         m.Id,
-		"type":       m.Type,
-		"listRule":   m.ListRule,
-		"viewRule":   m.ViewRule,
-		"createRule": m.CreateRule,
-		"updateRule": m.UpdateRule,
-		"deleteRule": m.DeleteRule,
-		"name":       m.Name,
-		"fields":     m.Fields,
-		"indexes":    m.Indexes,
-		"system":     m.System,
-		"created":    m.Created,
-		"updated":    m.Updated,
-		"options":    `{}`,
+		"id":          m.Id,
+		"type":        m.Type,
+		"listRule":    m.ListRule,
+		"viewRule":    m.ViewRule,
+		"createRule":  m.CreateRule,
+		"updateRule":  m.UpdateRule,
+		"deleteRule":  m.DeleteRule,
+		"callbackUrl": m.CallbackURL,
+		"name":        m.Name,
+		"fields":      m.Fields,
+		"indexes":     m.Indexes,
+		"system":      m.System,
+		"created":     m.Created,
+		"updated":     m.Updated,
+		"options":     `{}`,
 	}
 
 	switch m.Type {

@@ -47,6 +47,7 @@ func init() {
 				[[createRule]] TEXT DEFAULT NULL,
 				[[updateRule]] TEXT DEFAULT NULL,
 				[[deleteRule]] TEXT DEFAULT NULL,
+				[[callbackUrl]] TEXT DEFAULT '' NOT NULL,
 				[[options]]    JSON DEFAULT "{}" NOT NULL,
 				[[created]]    TEXT DEFAULT (strftime('%Y-%m-%d %H:%M:%fZ')) NOT NULL,
 				[[updated]]    TEXT DEFAULT (strftime('%Y-%m-%d %H:%M:%fZ')) NOT NULL
