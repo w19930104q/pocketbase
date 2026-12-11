@@ -1475,6 +1475,7 @@ func (app *BaseApp) registerBaseHooks() {
 	app.registerOTPHooks()
 	app.registerAuthOriginHooks()
 	app.registerNotifyWatcherHooks()
+	app.registerScheduledTaskHooks()
 }
 
 // getLoggerMinLevel returns the logger min level based on the

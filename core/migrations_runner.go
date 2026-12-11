@@ -169,6 +169,19 @@ func (r *MigrationsRunner) Up() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	// reset the rows-affected counter of the used db connection so that
+	// subsequent DDL statements executed on the same pooled connection
+	// won't report the stale changes count of the migrations inserts
+	// (see https://github.com/pocketbase/pocketbase/blob/master/apis/sql_test.go)
+	if len(applied) > 0 {
+		rawQuery := fmt.Sprintf("UPDATE {{%s}} SET [[applied]] = [[applied]] WHERE 1 = 0", r.tableName)
+		_, err = r.app.NonconcurrentDB().NewQuery(rawQuery).Execute()
+		if err != nil {
+			return applied, err
+		}
+	}
+
 	return applied, nil
 }
 

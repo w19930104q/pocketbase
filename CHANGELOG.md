@@ -1,3 +1,11 @@
+## unreleased
+
+- Added support for admin-defined scheduled tasks stored in the new `_scheduledTasks` system collection.
+    Each task maps a cron expression to an existing app API endpoint (method, path and optional JSON body) that is invoked internally with superuser authorization when the schedule is due.
+    Tasks can be managed with the regular records API (`/api/collections/_scheduledTasks/records`), triggered manually with the existing `POST /api/crons/{jobId}` endpoint (`scheduledTask_{taskId}`) and their run results are persisted in the app logs.
+    A failing task run doesn't affect the future task runs or the regular app requests.
+
+
 ## v0.40.6
 
 - Replaced the GitHub update command with update from the new host in relation to [#7841](https://github.com/pocketbase/pocketbase/discussions/7841).
