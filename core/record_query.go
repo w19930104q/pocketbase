@@ -57,6 +57,9 @@ func (app *BaseApp) RecordQuery(collectionModelOrIdentifier any) *dbx.SelectQuer
 					if err != nil {
 						return err
 					}
+					if err := decryptRecordEncryptedFields(app, record); err != nil {
+						return err
+					}
 
 					*v = *record
 
@@ -64,6 +67,9 @@ func (app *BaseApp) RecordQuery(collectionModelOrIdentifier any) *dbx.SelectQuer
 				case RecordProxy:
 					record, err := resolveRecordOneHook(collection, op)
 					if err != nil {
+						return err
+					}
+					if err := decryptRecordEncryptedFields(app, record); err != nil {
 						return err
 					}
 
@@ -84,6 +90,9 @@ func (app *BaseApp) RecordQuery(collectionModelOrIdentifier any) *dbx.SelectQuer
 					if err != nil {
 						return err
 					}
+					if err := decryptRecordsEncryptedFields(app, records); err != nil {
+						return err
+					}
 
 					*v = records
 
@@ -91,6 +100,9 @@ func (app *BaseApp) RecordQuery(collectionModelOrIdentifier any) *dbx.SelectQuer
 				case *[]Record:
 					records, err := resolveRecordAllHook(collection, op)
 					if err != nil {
+						return err
+					}
+					if err := decryptRecordsEncryptedFields(app, records); err != nil {
 						return err
 					}
 
@@ -128,6 +140,9 @@ func (app *BaseApp) RecordQuery(collectionModelOrIdentifier any) *dbx.SelectQuer
 
 					records, err := resolveRecordAllHook(collection, op)
 					if err != nil {
+						return err
+					}
+					if err := decryptRecordsEncryptedFields(app, records); err != nil {
 						return err
 					}
 

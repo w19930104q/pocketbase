@@ -74,7 +74,8 @@ func New() *PocketBase {
 	_, isUsingGoRun := inspectRuntime()
 
 	return NewWithConfig(Config{
-		DefaultDev: isUsingGoRun,
+		DefaultDev:           isUsingGoRun,
+		DefaultEncryptionEnv: core.EncryptedFieldKeyEnv,
 	})
 }
 
@@ -228,7 +229,7 @@ func (pb *PocketBase) eagerParseFlags(config *Config) error {
 		&pb.encryptionEnvFlag,
 		"encryptionEnv",
 		config.DefaultEncryptionEnv,
-		"the env variable whose value of 32 characters will be used \nas encryption key for the app settings (default none)",
+		"the name of the environment variable containing the AES key\nused for encrypted app settings and record fields (default PB_ENCRYPTION_KEY)",
 	)
 
 	pb.RootCmd.PersistentFlags().BoolVar(

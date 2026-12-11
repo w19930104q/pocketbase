@@ -77,11 +77,19 @@ func NewTestApp(optTestDataDir ...string) (*TestApp, error) {
 		testDataDir = optTestDataDir[0]
 	}
 
+	// Provide a stable key for encrypted field tests that use the shared test
+	// app helper without explicitly configuring an encryption environment.
+	setDefaultTestEncryptionKey.Do(func() {
+		_ = os.Setenv("PB_ENCRYPTION_KEY", "0123456789abcdef0123456789abcdef")
+	})
+
 	return NewTestAppWithConfig(core.BaseAppConfig{
 		DataDir:       testDataDir,
 		EncryptionEnv: "pb_test_env",
 	})
 }
+
+var setDefaultTestEncryptionKey sync.Once
 
 // NewTestAppWithConfig creates and initializes a test application instance
 // from the provided config.

@@ -1103,7 +1103,7 @@ func (m *Record) FindFileFieldByFile(filename string) *FileField {
 // DBExport implements the [DBExporter] interface and returns a key-value
 // map with the data to be persisted when saving the Record in the database.
 func (m *Record) DBExport(app App) (map[string]any, error) {
-	result, err := m.dbExport()
+	result, err := m.dbExport(app)
 	if err != nil {
 		return nil, err
 	}
@@ -1111,7 +1111,7 @@ func (m *Record) DBExport(app App) (map[string]any, error) {
 	// remove exported fields that haven't changed
 	// (with exception of the id column)
 	if !m.IsNew() && m.ignoreUnchangedFields {
-		oldResult, err := m.Original().dbExport()
+		oldResult, err := m.Original().dbExport(app)
 		if err != nil {
 			return nil, err
 		}
@@ -1130,7 +1130,7 @@ func (m *Record) DBExport(app App) (map[string]any, error) {
 	return result, nil
 }
 
-func (m *Record) dbExport() (map[string]any, error) {
+func (m *Record) dbExport(app App) (map[string]any, error) {
 	fields := m.Collection().Fields
 
 	result := make(map[string]any, len(fields))
@@ -1138,6 +1138,15 @@ func (m *Record) dbExport() (map[string]any, error) {
 	var fieldName string
 	for _, field := range fields {
 		fieldName = field.GetName()
+
+		if f, ok := field.(AppDriverValuer); ok {
+			v, err := f.DriverValueForApp(app, m)
+			if err != nil {
+				return nil, err
+			}
+			result[fieldName] = v
+			continue
+		}
 
 		if f, ok := field.(DriverValuer); ok {
 			v, err := f.DriverValue(m)

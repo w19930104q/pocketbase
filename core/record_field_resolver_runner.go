@@ -751,6 +751,10 @@ func (r *runner) finalizeActivePropsProcessing(collection *Collection, prop stri
 		return nil, fmt.Errorf("non-filterable field %q", name)
 	}
 
+	if encryptedField, ok := field.(encryptedFieldProvider); ok && encryptedField.IsEncryptedField() {
+		return nil, fmt.Errorf("encrypted field %q is not filterable or sortable", name)
+	}
+
 	multvaluer, isMultivaluer := field.(MultiValuer)
 
 	cleanFieldName := inflector.Columnify(field.GetName())

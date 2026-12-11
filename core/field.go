@@ -160,6 +160,14 @@ type DriverValuer interface {
 	DriverValue(record *Record) (driver.Value, error)
 }
 
+// AppDriverValuer defines an optional Field interface for exporting and
+// formatting a field value for the database with access to the application
+// (for example to resolve a field encryption key).
+type AppDriverValuer interface {
+	// DriverValueForApp exports a single field value for persistence in the database.
+	DriverValueForApp(app App, record *Record) (driver.Value, error)
+}
+
 // MultiValuer defines a field interface that every multi-valued (eg. with MaxSelect) field has.
 type MultiValuer interface {
 	// IsMultiple checks whether the field is configured to support multiple or single values.
