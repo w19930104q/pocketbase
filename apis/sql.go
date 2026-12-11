@@ -78,6 +78,37 @@ var knownWriteQueryPrefixes = []string{
 	"DROP", "DETACH", "ALTER", "REPLACE",
 }
 
+var ddlQueryPrefixes = []string{
+	"CREATE", "DROP", "DETACH", "ALTER",
+}
+
+// isSingleDDLQuery reports whether query is one standalone DDL statement.
+//
+// The modernc SQLite driver can report the connection's stale sqlite3_changes
+// value for DDL because DDL does not update the DML change counter. Callers
+// that expose affected rows therefore normalize pure DDL to zero. Mixed
+// statements such as "CREATE TABLE ...; INSERT ..." keep the driver result.
+func isSingleDDLQuery(query string) bool {
+	statements := make([]string, 0, 2)
+	for _, part := range strings.Split(query, ";") {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			statements = append(statements, part)
+		}
+	}
+	if len(statements) != 1 {
+		return false
+	}
+
+	upper := strings.ToUpper(statements[0])
+	for _, prefix := range ddlQueryPrefixes {
+		if strings.HasPrefix(upper, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 func executeQuery(app core.App, query string, maxRows int) (*runSQLResult, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
@@ -128,6 +159,9 @@ func executeQuery(app core.App, query string, maxRows int) (*runSQLResult, error
 			if err != nil {
 				// non-critical error (e.g. not supported by the driver)
 				txApp.Logger().Debug("Unable to fetch affected rows", slog.String("error", err.Error()))
+			}
+			if isSingleDDLQuery(query) {
+				result.AffectedRows = 0
 			}
 
 			return nil

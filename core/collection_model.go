@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"strconv"
@@ -376,6 +377,15 @@ type baseCollection struct {
 	// System prevents the collection rename, deletion and rules change.
 	// It is used primarily for internal purposes for collections like "_superusers", "_externalAuths", etc.
 	System bool `db:"system" json:"system" form:"system"`
+
+	// RecordAudit contains the collection-level change trace policy stored in options.
+	RecordAudit *RecordAuditPolicy `json:"recordAudit,omitempty" form:"recordAudit"`
+
+	// Legacy/flat JSON aliases for the same policy. They are not DB columns;
+	// the canonical persisted representation is Collection.RecordAudit in options.
+	AuditEnabled        bool   `db:"-" json:"auditEnabled,omitempty" form:"auditEnabled"`
+	AuditRetentionDays  int    `db:"-" json:"auditRetentionDays,omitempty" form:"auditRetentionDays"`
+	AuditDeleteStrategy string `db:"-" json:"auditDeleteStrategy,omitempty" form:"auditDeleteStrategy"`
 }
 
 // Collection defines the table, fields and various options related to a set of records.
@@ -416,6 +426,7 @@ func NewBaseCollection(name string, optId ...string) *Collection {
 
 	m.initDefaultId()
 	m.initDefaultFields()
+	m.setDefaultRecordAuditPolicy()
 
 	return m
 }
@@ -436,6 +447,7 @@ func NewViewCollection(name string, optId ...string) *Collection {
 
 	m.initDefaultId()
 	m.initDefaultFields()
+	m.setDefaultRecordAuditPolicy()
 
 	return m
 }
@@ -457,8 +469,14 @@ func NewAuthCollection(name string, optId ...string) *Collection {
 	m.initDefaultId()
 	m.initDefaultFields()
 	m.setDefaultAuthOptions()
+	m.setDefaultRecordAuditPolicy()
 
 	return m
+}
+
+func (m *Collection) setDefaultRecordAuditPolicy() {
+	m.RecordAudit = DefaultRecordAuditPolicy()
+	m.syncRecordAuditPolicyToAliases()
 }
 
 // TableName returns the Collection model SQL table name.
@@ -509,10 +527,23 @@ func (m *Collection) unmarshalRawOptions() error {
 
 	switch m.Type {
 	case CollectionTypeView:
-		return json.Unmarshal(raw, &m.collectionViewOptions)
+		if err := json.Unmarshal(raw, &m.collectionViewOptions); err != nil {
+			return err
+		}
 	case CollectionTypeAuth:
-		return json.Unmarshal(raw, &m.collectionAuthOptions)
+		if err := json.Unmarshal(raw, &m.collectionAuthOptions); err != nil {
+			return err
+		}
 	}
+
+	var auditOptions struct {
+		RecordAudit *RecordAuditPolicy `json:"recordAudit"`
+	}
+	if err := json.Unmarshal(raw, &auditOptions); err != nil {
+		return err
+	}
+	m.RecordAudit = auditOptions.RecordAudit
+	m.EnsureRecordAuditPolicy()
 
 	return nil
 }
@@ -539,7 +570,18 @@ func (m *Collection) UnmarshalJSON(b []byte) error {
 	}
 
 	type alias Collection
-	return json.Unmarshal(b, (*alias)(m))
+	if err := json.Unmarshal(b, (*alias)(m)); err != nil {
+		return err
+	}
+
+	var raw map[string]jsontext.Value
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	m.applyRecordAuditAliasesFromJSON(raw)
+	m.EnsureRecordAuditPolicy()
+
+	return nil
 }
 
 // MarshalJSON implements the [json.Marshaler] interface.
@@ -616,16 +658,38 @@ func (m *Collection) DBExport(app App) (map[string]any, error) {
 
 	switch m.Type {
 	case CollectionTypeView:
-		if raw, err := types.ParseJSONRaw(m.collectionViewOptions); err == nil {
-			result["options"] = raw
-		} else {
+		raw, err := json.Marshal(struct {
+			RecordAudit *RecordAuditPolicy `json:"recordAudit,omitempty"`
+			collectionViewOptions
+		}{
+			RecordAudit:           m.RecordAudit,
+			collectionViewOptions: m.collectionViewOptions,
+		}, json.Deterministic(true))
+		if err != nil {
 			return nil, err
 		}
+		result["options"] = types.JSONRaw(raw)
 	case CollectionTypeAuth:
-		if raw, err := types.ParseJSONRaw(m.collectionAuthOptions); err == nil {
-			result["options"] = raw
-		} else {
+		raw, err := json.Marshal(struct {
+			RecordAudit *RecordAuditPolicy `json:"recordAudit,omitempty"`
+			collectionAuthOptions
+		}{
+			RecordAudit:           m.RecordAudit,
+			collectionAuthOptions: m.collectionAuthOptions,
+		}, json.Deterministic(true))
+		if err != nil {
 			return nil, err
+		}
+		result["options"] = types.JSONRaw(raw)
+	case CollectionTypeBase:
+		if m.RecordAudit != nil {
+			raw, err := json.Marshal(struct {
+				RecordAudit *RecordAuditPolicy `json:"recordAudit,omitempty"`
+			}{RecordAudit: m.RecordAudit}, json.Deterministic(true))
+			if err != nil {
+				return nil, err
+			}
+			result["options"] = types.JSONRaw(raw)
 		}
 	}
 

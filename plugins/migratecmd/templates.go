@@ -694,6 +694,16 @@ func toMap(v any) (map[string]any, error) {
 		return nil, err
 	}
 
+	// Record audit policy is a runtime extension stored in collection options.
+	// Keep the generated collection migration snapshots focused on the core
+	// PocketBase collection schema and avoid leaking its compatibility fields.
+	if _, ok := v.(*core.Collection); ok {
+		delete(result, "recordAudit")
+		delete(result, "auditEnabled")
+		delete(result, "auditRetentionDays")
+		delete(result, "auditDeleteStrategy")
+	}
+
 	return result, nil
 }
 

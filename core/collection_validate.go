@@ -73,6 +73,8 @@ func (validator *collectionValidator) run() error {
 		validator.new.updateGeneratedIdIfExists(validator.app)
 	}
 
+	validator.new.normalizeRecordAuditPolicy()
+
 	// generate fields from the query (overwriting any explicit user defined fields)
 	if validator.new.IsView() {
 		validator.new.Fields, _ = validator.app.CreateViewFields(validator.new.ViewQuery)
@@ -159,8 +161,29 @@ func (validator *collectionValidator) run() error {
 	)
 
 	optionsErr := validator.validateOptions()
+	auditErr := validator.validateRecordAuditPolicy()
 
-	return validators.JoinValidationErrors(baseErr, optionsErr)
+	optionsAndAuditErr := validators.JoinValidationErrors(optionsErr, auditErr)
+	return validators.JoinValidationErrors(baseErr, optionsAndAuditErr)
+}
+
+func (validator *collectionValidator) validateRecordAuditPolicy() error {
+	policy := validator.new.RecordAudit
+	if policy == nil {
+		return nil
+	}
+
+	return validation.ValidateStruct(policy,
+		validation.Field(
+			&policy.RetentionDays,
+			validation.Min(0),
+			validation.Max(36500),
+		),
+		validation.Field(
+			&policy.DeleteStrategy,
+			validation.In(RecordAuditDeleteStrategyKeep, RecordAuditDeleteStrategyCascade),
+		),
+	)
 }
 
 func (validator *collectionValidator) checkUniqueName(value any) error {
